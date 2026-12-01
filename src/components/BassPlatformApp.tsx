@@ -18,6 +18,8 @@ import {
   PlayCircle,
   Plus,
   RotateCcw,
+  Settings,
+  ShieldAlert,
   ShieldCheck,
   Sparkles,
   TriangleAlert,
@@ -64,14 +66,20 @@ import {
   type Tone,
 } from "@/components/ui/kit";
 
+type PlatformRole = UserRole | "system_admin";
+type SystemAdminTab = "overview" | "accounts" | "settings";
 type AdminTab = "dashboard" | "students" | "courses" | "schedule" | "finance";
 type StudentTab = "dashboard" | "courses" | "schedule" | "profile";
 type AuthMode = "login" | "register";
+type BadgeTone = "green" | "orange" | "red" | "blue" | "gray";
 
 interface SimulatedAccount {
+  id: string;
+  name: string;
   email: string;
   password: string;
-  role: UserRole;
+  role: PlatformRole;
+  active: boolean;
   studentId?: string;
 }
 
@@ -94,9 +102,17 @@ interface NavItem<T extends string> {
   tone: Tone;
 }
 
-const ADMIN_EMAIL = "professor@contrabaixo.studio";
-const ADMIN_PASS = "admin123";
+const SYSADMIN_EMAIL = "admin@contrabaixo.studio";
+const SYSADMIN_PASS = "super123";
+const TEACHER_EMAIL = "professor@contrabaixo.studio";
+const TEACHER_PASS = "admin123";
 const DEFAULT_STUDENT_PASS = "aluno123";
+
+const SYSADMIN_NAV: NavItem<SystemAdminTab>[] = [
+  { id: "overview", label: "Controle Geral", short: "Controle", icon: ShieldAlert, tone: "purple" },
+  { id: "accounts", label: "Usuários & Perfis", short: "Usuários", icon: Users, tone: "indigo" },
+  { id: "settings", label: "Regras do Sistema", short: "Regras", icon: Settings, tone: "blue" },
+];
 
 const ADMIN_NAV: NavItem<AdminTab>[] = [
   { id: "dashboard", label: "Dashboard", short: "Início", icon: LayoutGrid, tone: "blue" },
@@ -160,8 +176,14 @@ const STUDENT_TUTORIAL_STEPS: TutorialStep[] = [
   },
 ];
 
+const SYSADMIN_TITLES: Record<SystemAdminTab, [string, string]> = {
+  overview: ["Painel de controle do Sistema", "Governança global, status operacional e indicadores gerais."],
+  accounts: ["Usuários & Perfis", "Gerencie contas de Administrador do Sistema, Professor e Aluno."],
+  settings: ["Regras do Sistema", "Parâmetros globais de cobrança, tolerância e dados de demonstração."],
+};
+
 const ADMIN_TITLES: Record<AdminTab, [string, string]> = {
-  dashboard: ["Dashboard", "Visão geral da sua escola de contrabaixo."],
+  dashboard: ["Dashboard do Professor", "Visão geral da sua escola de contrabaixo."],
   students: ["Alunos", "Cadastro com proteção LGPD para menores de 18 anos."],
   courses: ["Cursos", "Aulas e avaliações de múltipla escolha com correção automática."],
   schedule: ["Agenda", "Aulas já vêm concluídas. Desmarque para reagendar."],
@@ -177,6 +199,18 @@ const STUDENT_TITLES: Record<StudentTab, [string, string]> = {
 
 const TONE_MAP = { ok: "green", warn: "orange", danger: "red" } as const;
 
+function roleLabel(r: PlatformRole) {
+  if (r === "system_admin") return "Admin do Sistema";
+  if (r === "admin") return "Professor";
+  return "Aluno";
+}
+
+function roleBadgeTone(r: PlatformRole): BadgeTone {
+  if (r === "system_admin") return "blue";
+  if (r === "admin") return "gray";
+  return "green";
+}
+
 function sessionBadge(status: ClassSession["status"]) {
   if (status === "pending_reschedule")
     return { label: "Aguardando reagendamento", tone: "orange" as const };
@@ -189,31 +223,52 @@ export function BassPlatformApp() {
   const [lessons, setLessons] = useState<LessonItem[]>(INITIAL_LESSONS);
   const [sessions, setSessions] = useState<ClassSession[]>(INITIAL_SESSIONS);
 
-  // Contas simuladas (Admin + alunos iniciais)
+  const [graceDays, setGraceDays] = useState<number>(7);
+  const [defaultTuition, setDefaultTuition] = useState<number>(420);
+  const [systemNotice, setSystemNotice] = useState<string>("");
+  const [systemNoticeActive, setSystemNoticeActive] = useState<boolean>(false);
+
   const [accounts, setAccounts] = useState<SimulatedAccount[]>(() => [
-    { email: ADMIN_EMAIL, password: ADMIN_PASS, role: "admin" },
-    ...INITIAL_STUDENTS.map((s, index) => ({
+    {
+      id: "acc-sysadmin",
+      name: "Administrador do Sistema",
+      email: SYSADMIN_EMAIL,
+      password: SYSADMIN_PASS,
+      role: "system_admin",
+      active: true,
+    },
+    {
+      id: "acc-teacher",
+      name: "Professor Principal",
+      email: TEACHER_EMAIL,
+      password: TEACHER_PASS,
+      role: "admin",
+      active: true,
+    },
+    ...INITIAL_STUDENTS.map((s) => ({
+      id: `acc-${s.id}`,
+      name: s.fullName,
       email: s.email.toLowerCase(),
-      password: index === 0 ? DEFAULT_STUDENT_PASS : DEFAULT_STUDENT_PASS,
-      role: "student" as UserRole,
+      password: DEFAULT_STUDENT_PASS,
+      role: "student" as PlatformRole,
+      active: s.active,
       studentId: s.id,
     })),
   ]);
 
-  // Sessão ativa simulada (null = tela de login/cadastro)
   const [sessionUser, setSessionUser] = useState<{
+    id: string;
+    name: string;
     email: string;
-    role: UserRole;
+    role: PlatformRole;
     studentId?: string;
   } | null>(null);
 
-  // Estado da tela de login / cadastro
   const [authMode, setAuthMode] = useState<AuthMode>("login");
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
   const [authError, setAuthError] = useState<string | null>(null);
 
-  // Cadastro público de aluno na tela inicial
   const [regName, setRegName] = useState("");
   const [regEmail, setRegEmail] = useState("");
   const [regPassword, setRegPassword] = useState("");
@@ -226,13 +281,18 @@ export function BassPlatformApp() {
   const [regGuardianEmail, setRegGuardianEmail] = useState("");
   const [regGuardianConsent, setRegGuardianConsent] = useState(false);
 
-  // Tutorial guiado no primeiro acesso do aluno
   const [completedTutorialIds, setCompletedTutorialIds] = useState<string[]>([]);
   const [tutorialOpen, setTutorialOpen] = useState(false);
   const [tutorialStepIndex, setTutorialStepIndex] = useState(0);
 
+  const [sysAdminTab, setSysAdminTab] = useState<SystemAdminTab>("overview");
   const [adminTab, setAdminTab] = useState<AdminTab>("dashboard");
   const [studentTab, setStudentTab] = useState<StudentTab>("dashboard");
+
+  const [newAccName, setNewAccName] = useState("");
+  const [newAccEmail, setNewAccEmail] = useState("");
+  const [newAccPassword, setNewAccPassword] = useState(DEFAULT_STUDENT_PASS);
+  const [newAccRole, setNewAccRole] = useState<PlatformRole>("admin");
 
   const [selectedStudentId, setSelectedStudentId] = useState<string>(
     INITIAL_STUDENTS[0].id
@@ -241,19 +301,17 @@ export function BassPlatformApp() {
     INITIAL_LESSONS[0].id
   );
 
-  // Estado de reagendamento de aula ao desmarcar
   const [rescheduleTargetSession, setRescheduleTargetSession] =
     useState<ClassSession | null>(null);
   const [rescheduleDate, setRescheduleDate] = useState("2026-12-08");
   const [rescheduleTime, setRescheduleTime] = useState("19:00");
   const [rescheduleNote, setRescheduleNote] = useState("");
 
-  // Estado de cadastro de aluno pelo admin + responsável LGPD
   const [newName, setNewName] = useState("");
   const [newEmail, setNewEmail] = useState("");
   const [newPhone, setNewPhone] = useState("");
   const [newBirthDate, setNewBirthDate] = useState("2000-01-15");
-  const [newTuitionAmount, setNewTuitionAmount] = useState("420");
+  const [newTuitionAmount, setNewTuitionAmount] = useState(String(defaultTuition));
   const [newDueDate, setNewDueDate] = useState("2026-12-10");
   const [guardianName, setGuardianName] = useState("");
   const [guardianRelationship, setGuardianRelationship] = useState("Mãe");
@@ -262,7 +320,6 @@ export function BassPlatformApp() {
   const [guardianEmail, setGuardianEmail] = useState("");
   const [guardianConsent, setGuardianConsent] = useState(false);
 
-  // Estado de criação de aula e avaliação de múltipla escolha
   const [newLessonTitle, setNewLessonTitle] = useState("");
   const [newLessonModule, setNewLessonModule] = useState(
     "Módulo 2 • Harmonia e Escalas"
@@ -282,7 +339,6 @@ export function BassPlatformApp() {
   const [opt3, setOpt3] = useState("");
   const [correctOptionIndex, setCorrectOptionIndex] = useState<number>(0);
 
-  // Respostas do aluno na avaliação atual
   const [selectedAnswers, setSelectedAnswers] = useState<Record<string, number>>(
     {}
   );
@@ -295,7 +351,7 @@ export function BassPlatformApp() {
 
   const [feedbackBanner, setFeedbackBanner] = useState<string | null>(null);
 
-  const role: UserRole | null = sessionUser?.role ?? null;
+  const role: PlatformRole | null = sessionUser?.role ?? null;
 
   const activeStudent = useMemo(() => {
     if (role === "student" && sessionUser?.studentId) {
@@ -333,11 +389,10 @@ export function BassPlatformApp() {
     setFeedbackBanner(msg);
   }
 
-  function openStudentTutorial(studentId: string) {
+  function openStudentTutorial() {
     setStudentTab("dashboard");
     setTutorialStepIndex(0);
     setTutorialOpen(true);
-    void studentId;
   }
 
   function handleFinishTutorial() {
@@ -366,24 +421,35 @@ export function BassPlatformApp() {
       return;
     }
 
+    if (!found.active) {
+      setAuthError(
+        "Esta conta está desativada no sistema. Fale com o Administrador do Sistema."
+      );
+      return;
+    }
+
     setSessionUser({
+      id: found.id,
+      name: found.name,
       email: found.email,
       role: found.role,
       studentId: found.studentId,
     });
 
-    if (found.role === "admin") {
+    if (found.role === "system_admin") {
+      setSysAdminTab("overview");
+      notify("Acesso concedido ao Painel de controle do Sistema.");
+    } else if (found.role === "admin") {
       setAdminTab("dashboard");
-      notify("Bem-vindo, Professor! Painel administrativo carregado.");
+      notify("Bem-vindo, Professor! Módulo de aulas e alunos carregado.");
     } else if (found.studentId) {
       setSelectedStudentId(found.studentId);
       setStudentTab("dashboard");
       setSelectedAnswers({});
       setQuizResult(null);
 
-      const hasSeen = completedTutorialIds.includes(found.studentId);
-      if (!hasSeen) {
-        openStudentTutorial(found.studentId);
+      if (!completedTutorialIds.includes(found.studentId)) {
+        openStudentTutorial();
       } else {
         notify("Login realizado com sucesso no Portal do Aluno.");
       }
@@ -422,8 +488,8 @@ export function BassPlatformApp() {
     }
 
     const createdStudentId = `stu-${Date.now()}`;
+    const createdAccId = `acc-${Date.now()}`;
     const nowIso = new Date().toISOString();
-    const futureDueDate = "2026-12-20";
 
     const createdStudent: StudentProfile = {
       id: createdStudentId,
@@ -445,27 +511,31 @@ export function BassPlatformApp() {
             consentAt: nowIso,
           }
         : undefined,
-      tuitionAmount: 420,
-      dueDate: futureDueDate,
+      tuitionAmount: defaultTuition,
+      dueDate: "2026-12-20",
       paid: false,
       unlockedLessonIds: [lessons[0]?.id ?? "lesson-1"],
       completedLessonIds: [],
       lastQuizScores: {},
     };
 
+    const createdAccount: SimulatedAccount = {
+      id: createdAccId,
+      name: createdStudent.fullName,
+      email: normalizedEmail,
+      password: regPassword,
+      role: "student",
+      active: true,
+      studentId: createdStudentId,
+    };
+
     setStudents((prev) => [...prev, createdStudent]);
-    setAccounts((prev) => [
-      ...prev,
-      {
-        email: normalizedEmail,
-        password: regPassword,
-        role: "student",
-        studentId: createdStudentId,
-      },
-    ]);
+    setAccounts((prev) => [...prev, createdAccount]);
 
     setSelectedStudentId(createdStudentId);
     setSessionUser({
+      id: createdAccId,
+      name: createdStudent.fullName,
       email: normalizedEmail,
       role: "student",
       studentId: createdStudentId,
@@ -484,7 +554,7 @@ export function BassPlatformApp() {
     setRegGuardianEmail("");
     setRegGuardianConsent(false);
 
-    openStudentTutorial(createdStudentId);
+    openStudentTutorial();
   }
 
   function handleLogout() {
@@ -496,7 +566,107 @@ export function BassPlatformApp() {
     notify("Você saiu da sessão.");
   }
 
-  // 1) Aulas concluídas por padrão -> ao desmarcar, exige reagendamento
+  function handleCreateSystemAccount(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newAccName.trim() || !newAccEmail.trim() || newAccPassword.length < 4) {
+      notify("Preencha nome, e-mail e senha (mínimo 4 caracteres) para a nova conta.");
+      return;
+    }
+
+    const normalizedEmail = newAccEmail.trim().toLowerCase();
+    if (accounts.some((a) => a.email.toLowerCase() === normalizedEmail)) {
+      notify("Já existe uma conta cadastrada com esse e-mail.");
+      return;
+    }
+
+    let linkedStudentId: string | undefined;
+    if (newAccRole === "student") {
+      linkedStudentId = `stu-${Date.now()}`;
+      const newStu: StudentProfile = {
+        id: linkedStudentId,
+        fullName: newAccName.trim(),
+        email: newAccEmail.trim(),
+        phone: "(11) 99999-0000",
+        birthDate: "2000-01-15",
+        active: true,
+        manualUnlock: false,
+        lgpdConsentAt: new Date().toISOString(),
+        tuitionAmount: defaultTuition,
+        dueDate: "2026-12-20",
+        paid: false,
+        unlockedLessonIds: [lessons[0]?.id ?? "lesson-1"],
+        completedLessonIds: [],
+        lastQuizScores: {},
+      };
+      setStudents((prev) => [...prev, newStu]);
+    }
+
+    const created: SimulatedAccount = {
+      id: `acc-${Date.now()}`,
+      name: newAccName.trim(),
+      email: normalizedEmail,
+      password: newAccPassword,
+      role: newAccRole,
+      active: true,
+      studentId: linkedStudentId,
+    };
+
+    setAccounts((prev) => [...prev, created]);
+    setNewAccName("");
+    setNewAccEmail("");
+    setNewAccPassword(DEFAULT_STUDENT_PASS);
+    notify(`Conta "${created.name}" criada como ${roleLabel(created.role)}.`);
+  }
+
+  function handleChangeAccountRole(accId: string, nextRole: PlatformRole) {
+    setAccounts((prev) =>
+      prev.map((a) => {
+        if (a.id !== accId) return a;
+        let studentId = a.studentId;
+        if (nextRole === "student" && !studentId) {
+          studentId = `stu-${Date.now()}`;
+          const newStu: StudentProfile = {
+            id: studentId,
+            fullName: a.name,
+            email: a.email,
+            phone: "(11) 99999-0000",
+            birthDate: "2000-01-15",
+            active: true,
+            manualUnlock: false,
+            lgpdConsentAt: new Date().toISOString(),
+            tuitionAmount: defaultTuition,
+            dueDate: "2026-12-20",
+            paid: false,
+            unlockedLessonIds: [lessons[0]?.id ?? "lesson-1"],
+            completedLessonIds: [],
+            lastQuizScores: {},
+          };
+          setStudents((sPrev) => [...sPrev, newStu]);
+        }
+        return { ...a, role: nextRole, studentId };
+      })
+    );
+    notify(`Perfil atualizado para ${roleLabel(nextRole)}.`);
+  }
+
+  function handleToggleAccountActive(accId: string) {
+    setAccounts((prev) =>
+      prev.map((a) => (a.id === accId ? { ...a, active: !a.active } : a))
+    );
+    notify("Status da conta atualizado no sistema.");
+  }
+
+  function handleResetDemoData() {
+    setStudents(INITIAL_STUDENTS);
+    setLessons(INITIAL_LESSONS);
+    setSessions(INITIAL_SESSIONS);
+    setGraceDays(7);
+    setDefaultTuition(420);
+    setSystemNotice("");
+    setSystemNoticeActive(false);
+    notify("Dados e regras do sistema restaurados para o estado inicial.");
+  }
+
   function handleUnmarkLessonSession(session: ClassSession) {
     setSessions((prev) =>
       prev.map((item) =>
@@ -540,7 +710,6 @@ export function BassPlatformApp() {
     );
   }
 
-  // 2) Cadastro de aluno pelo professor com validação LGPD para menores de 18 anos
   function handleCreateStudent(e: React.FormEvent) {
     e.preventDefault();
     if (!newName.trim() || !newEmail.trim()) {
@@ -563,6 +732,7 @@ export function BassPlatformApp() {
     }
 
     const createdId = `stu-${Date.now()}`;
+    const accId = `acc-${Date.now()}`;
     const nowIso = new Date().toISOString();
 
     const newStudent: StudentProfile = {
@@ -585,7 +755,7 @@ export function BassPlatformApp() {
             consentAt: nowIso,
           }
         : undefined,
-      tuitionAmount: Number(newTuitionAmount) || 400,
+      tuitionAmount: Number(newTuitionAmount) || defaultTuition,
       dueDate: newDueDate,
       paid: false,
       unlockedLessonIds: [lessons[0]?.id ?? "lesson-1"],
@@ -597,9 +767,12 @@ export function BassPlatformApp() {
     setAccounts((prev) => [
       ...prev,
       {
+        id: accId,
+        name: newStudent.fullName,
         email: newEmail.trim().toLowerCase(),
         password: DEFAULT_STUDENT_PASS,
         role: "student",
+        active: true,
         studentId: createdId,
       },
     ]);
@@ -619,7 +792,6 @@ export function BassPlatformApp() {
     );
   }
 
-  // 3) Criação de aula e perguntas objetivas com gabarito
   function handleCreateLesson(e: React.FormEvent) {
     e.preventDefault();
     if (!newLessonTitle.trim()) return;
@@ -685,7 +857,6 @@ export function BassPlatformApp() {
     notify(`Questão adicionada à avaliação da aula "${quizTargetLesson.title}".`);
   }
 
-  // 4) Correção automática no Portal do Aluno + botão de refazer teste
   function handleGradeQuiz(lesson: LessonItem) {
     if (lesson.questions.length === 0) return;
 
@@ -763,7 +934,6 @@ export function BassPlatformApp() {
     }
   }
 
-  // 5) Financeiro: valor, vencimento, baixa manual, bloqueio após 7 dias e liberação manual
   function handleUpdateTuition(
     studentId: string,
     amount: number,
@@ -821,29 +991,45 @@ export function BassPlatformApp() {
   const closeToast = useCallback(() => setFeedbackBanner(null), []);
 
   const isBlockedStudentView = role === "student" && studentAccess.isBlocked;
+
   const navItems: NavItem<string>[] =
-    role === "admin"
-      ? ADMIN_NAV
-      : role === "student" && !isBlockedStudentView
-        ? STUDENT_NAV
-        : [];
-  const activeNavId = role === "admin" ? adminTab : studentTab;
+    role === "system_admin"
+      ? SYSADMIN_NAV
+      : role === "admin"
+        ? ADMIN_NAV
+        : role === "student" && !isBlockedStudentView
+          ? STUDENT_NAV
+          : [];
+
+  const activeNavId =
+    role === "system_admin"
+      ? sysAdminTab
+      : role === "admin"
+        ? adminTab
+        : studentTab;
+
   const [pageTitle, pageSubtitle] =
-    role === "admin"
-      ? ADMIN_TITLES[adminTab]
-      : role === "student"
-        ? isBlockedStudentView
-          ? ["Acesso bloqueado", "Regularize a mensalidade para voltar às aulas."]
-          : studentTab === "dashboard"
-            ? [
-                `Olá, ${activeStudent.fullName.split(" ")[0]}`,
-                STUDENT_TITLES.dashboard[1],
-              ]
-            : STUDENT_TITLES[studentTab]
-        : ["Entrar ou criar conta", "Acesse como Professor ou crie sua conta de Aluno."];
+    role === "system_admin"
+      ? SYSADMIN_TITLES[sysAdminTab]
+      : role === "admin"
+        ? ADMIN_TITLES[adminTab]
+        : role === "student"
+          ? isBlockedStudentView
+            ? ["Acesso bloqueado", "Regularize a mensalidade para voltar às aulas."]
+            : studentTab === "dashboard"
+              ? [
+                  `Olá, ${activeStudent.fullName.split(" ")[0]}`,
+                  STUDENT_TITLES.dashboard[1],
+                ]
+              : STUDENT_TITLES[studentTab]
+          : [
+              "Entrar ou criar conta",
+              "Acesse como Administrador do Sistema, Professor ou crie sua conta de Aluno.",
+            ];
 
   function selectNav(id: string) {
-    if (role === "admin") setAdminTab(id as AdminTab);
+    if (role === "system_admin") setSysAdminTab(id as SystemAdminTab);
+    else if (role === "admin") setAdminTab(id as AdminTab);
     else setStudentTab(id as StudentTab);
   }
 
@@ -856,7 +1042,6 @@ export function BassPlatformApp() {
 
   return (
     <div className="relative min-h-screen overflow-x-clip">
-      {/* Fundo com cores suaves — é o que o vidro desfoca */}
       <div aria-hidden>
         <div className="orb orb-a" />
         <div className="orb orb-b" />
@@ -867,13 +1052,12 @@ export function BassPlatformApp() {
         message={feedbackBanner}
         onClose={closeToast}
         tone={
-          feedbackBanner && /^(Preencha|Aluno menor de 18)|desmarcada\./.test(feedbackBanner)
+          feedbackBanner && /^(Preencha|Aluno menor de 18|Já existe)|desmarcada\./.test(feedbackBanner)
             ? "warning"
             : "success"
         }
       />
 
-      {/* ============ Barra superior flutuante de vidro ============ */}
       <header className="sticky top-3 z-40 mx-auto max-w-[1280px] px-3 pt-[max(0px,env(safe-area-inset-top))] sm:px-6">
         <div className="glass flex h-14 items-center justify-between gap-3 rounded-[22px] pl-3 pr-2.5">
           <div className="flex min-w-0 items-center gap-3">
@@ -884,10 +1068,12 @@ export function BassPlatformApp() {
               </h1>
               <p className="hidden truncate text-[12px] text-label-2 sm:block">
                 {!sessionUser
-                  ? "Autenticação simulada • Admin e Aluno"
-                  : role === "admin"
-                    ? `Painel do Professor (Admin) • ${sessionUser.email}`
-                    : `Portal do Aluno • ${activeStudent.fullName}`}
+                  ? "Autenticação simulada • Controle do Sistema, Professor e Aluno"
+                  : role === "system_admin"
+                    ? `Painel de controle do Sistema • ${sessionUser.email}`
+                    : role === "admin"
+                      ? `Módulo do Professor • ${sessionUser.email}`
+                      : `Portal do Aluno • ${activeStudent.fullName}`}
               </p>
             </div>
           </div>
@@ -899,7 +1085,7 @@ export function BassPlatformApp() {
                   size="sm"
                   variant="gray"
                   icon={HelpCircle}
-                  onClick={() => openStudentTutorial(activeStudent.id)}
+                  onClick={openStudentTutorial}
                 >
                   Tutorial
                 </Button>
@@ -920,7 +1106,6 @@ export function BassPlatformApp() {
       </header>
 
       <div className="relative z-10 mx-auto flex max-w-[1280px] gap-6 px-3 pb-32 pt-5 sm:px-6 lg:pb-12">
-        {/* ============ Sidebar (desktop) ============ */}
         {sessionUser && navItems.length > 0 && (
           <aside className="hidden w-[284px] shrink-0 lg:block">
             <nav
@@ -928,7 +1113,11 @@ export function BassPlatformApp() {
               className="glass sticky top-[88px] rounded-[26px] p-2.5"
             >
               <p className="eyebrow px-3 pb-2 pt-2">
-                {role === "admin" ? "Professor" : "Aluno"}
+                {role === "system_admin"
+                  ? "Controle do Sistema"
+                  : role === "admin"
+                    ? "Módulo do Professor"
+                    : "Portal do Aluno"}
               </p>
               <ul className="space-y-1">
                 {navItems.map((item) => {
@@ -960,8 +1149,17 @@ export function BassPlatformApp() {
           </aside>
         )}
 
-        {/* ============ Conteúdo ============ */}
         <main className="min-w-0 flex-1 space-y-5">
+          {sessionUser && systemNoticeActive && systemNotice.trim() && (
+            <div className="glass animate-rise flex items-center gap-3 rounded-[22px] p-3.5 ring-1 ring-ios-blue/30">
+              <IconTile icon={ShieldAlert} tone="blue" size="sm" />
+              <p className="text-[13.5px] leading-snug">
+                <strong className="font-semibold">Aviso do Sistema:</strong>{" "}
+                {systemNotice}
+              </p>
+            </div>
+          )}
+
           {sessionUser && (
             <div className="flex flex-wrap items-end justify-between gap-3 px-1">
               <div>
@@ -971,7 +1169,6 @@ export function BassPlatformApp() {
             </div>
           )}
 
-          {/* ==================== TELA DE LOGIN & CADASTRO ==================== */}
           {!sessionUser && (
             <div className="mx-auto max-w-xl space-y-5 pt-2">
               <div className="px-1 text-center sm:text-left">
@@ -1031,18 +1228,30 @@ export function BassPlatformApp() {
                       <p className="text-[12px] font-medium text-label-2">
                         Atalhos de teste (autenticação simulada):
                       </p>
-                      <div className="grid gap-2 sm:grid-cols-2">
+                      <div className="grid gap-2 sm:grid-cols-3">
                         <Button
                           type="button"
                           size="sm"
                           variant="gray"
                           onClick={() => {
-                            setLoginEmail(ADMIN_EMAIL);
-                            setLoginPassword(ADMIN_PASS);
+                            setLoginEmail(SYSADMIN_EMAIL);
+                            setLoginPassword(SYSADMIN_PASS);
                             setAuthError(null);
                           }}
                         >
-                          Preencher Admin ({ADMIN_PASS})
+                          Admin Sistema ({SYSADMIN_PASS})
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="gray"
+                          onClick={() => {
+                            setLoginEmail(TEACHER_EMAIL);
+                            setLoginPassword(TEACHER_PASS);
+                            setAuthError(null);
+                          }}
+                        >
+                          Professor ({TEACHER_PASS})
                         </Button>
                         <Button
                           type="button"
@@ -1054,7 +1263,7 @@ export function BassPlatformApp() {
                             setAuthError(null);
                           }}
                         >
-                          Preencher Aluno ({DEFAULT_STUDENT_PASS})
+                          Aluno ({DEFAULT_STUDENT_PASS})
                         </Button>
                       </div>
                     </div>
@@ -1195,7 +1404,6 @@ export function BassPlatformApp() {
             </div>
           )}
 
-          {/* ==================== TUTORIAL RÁPIDO DO ALUNO (1º ACESSO) ==================== */}
           <Sheet
             open={role === "student" && tutorialOpen}
             onClose={handleFinishTutorial}
@@ -1219,7 +1427,6 @@ export function BassPlatformApp() {
                 </div>
               </div>
 
-              {/* Indicador de etapas */}
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
                   {STUDENT_TUTORIAL_STEPS.map((st, idx) => (
@@ -1306,7 +1513,255 @@ export function BassPlatformApp() {
             </div>
           </Sheet>
 
-          {/* Aviso persistente de reagendamento pendente (apenas para Admin) */}
+          {role === "system_admin" && (
+            <div className="space-y-5">
+              {sysAdminTab === "overview" && (
+                <>
+                  <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+                    <StatCard
+                      icon={Users}
+                      tone="indigo"
+                      label="Contas cadastradas"
+                      value={accounts.length}
+                      hint={`${accounts.filter((a) => a.active).length} ativas`}
+                    />
+                    <StatCard
+                      icon={GraduationCap}
+                      tone="purple"
+                      label="Aulas no catálogo"
+                      value={lessons.length}
+                    />
+                    <StatCard
+                      icon={Wallet}
+                      tone="green"
+                      label="Receita prevista"
+                      value={formatBRL(totalReceivable)}
+                      valueClassName="!text-[28px] text-ink-green"
+                      hint={`${formatBRL(totalReceived)} pagos`}
+                    />
+                    <StatCard
+                      icon={Lock}
+                      tone="red"
+                      label="Alunos bloqueados"
+                      value={blockedCount}
+                      valueClassName="text-ink-red"
+                    />
+                  </div>
+
+                  <GroupedList>
+                    <div className="px-5 pb-3 pt-5">
+                      <h3 className="text-[17px] font-semibold tracking-apple">
+                        Resumo de perfis no sistema
+                      </h3>
+                    </div>
+                    <Row
+                      icon={ShieldAlert}
+                      tone="purple"
+                      title="Administradores do Sistema"
+                      subtitle="Controle global de contas, perfis e regras"
+                      trailing={
+                        <Badge tone="blue">
+                          {accounts.filter((a) => a.role === "system_admin").length}
+                        </Badge>
+                      }
+                    />
+                    <Row
+                      icon={GraduationCap}
+                      tone="blue"
+                      title="Professores"
+                      subtitle="Criação de aulas, avaliações, agenda e cobrança"
+                      trailing={
+                        <Badge tone="gray">
+                          {accounts.filter((a) => a.role === "admin").length}
+                        </Badge>
+                      }
+                    />
+                    <Row
+                      icon={UserRound}
+                      tone="green"
+                      title="Alunos"
+                      subtitle="Acesso às aulas, avaliações, calendário e LGPD"
+                      trailing={
+                        <Badge tone="green">
+                          {accounts.filter((a) => a.role === "student").length}
+                        </Badge>
+                      }
+                    />
+                  </GroupedList>
+                </>
+              )}
+
+              {sysAdminTab === "accounts" && (
+                <div className="grid gap-5 lg:grid-cols-12">
+                  <GlassCard className="lg:col-span-5">
+                    <form onSubmit={handleCreateSystemAccount} className="space-y-4">
+                      <SectionTitle hint="Crie contas de Professor, Aluno ou Administrador do Sistema.">
+                        Nova conta no sistema
+                      </SectionTitle>
+                      <Field label="Nome">
+                        <input
+                          type="text"
+                          value={newAccName}
+                          onChange={(e) => setNewAccName(e.target.value)}
+                          placeholder="Ex.: Mariana Silva"
+                          className="field"
+                          required
+                        />
+                      </Field>
+                      <Field label="E-mail">
+                        <input
+                          type="email"
+                          value={newAccEmail}
+                          onChange={(e) => setNewAccEmail(e.target.value)}
+                          placeholder="usuario@contrabaixo.studio"
+                          className="field"
+                          required
+                        />
+                      </Field>
+                      <Field label="Senha inicial">
+                        <input
+                          type="text"
+                          value={newAccPassword}
+                          onChange={(e) => setNewAccPassword(e.target.value)}
+                          className="field"
+                          required
+                        />
+                      </Field>
+                      <Field label="Perfil (Role)">
+                        <select
+                          value={newAccRole}
+                          onChange={(e) => setNewAccRole(e.target.value as PlatformRole)}
+                          className="field"
+                        >
+                          <option value="admin">Professor (módulo aulas e alunos)</option>
+                          <option value="student">Aluno (portal do aluno)</option>
+                          <option value="system_admin">Administrador do Sistema</option>
+                        </select>
+                      </Field>
+                      <Button type="submit" block icon={Plus}>
+                        Criar conta
+                      </Button>
+                    </form>
+                  </GlassCard>
+
+                  <GroupedList className="lg:col-span-7">
+                    <div className="px-5 pb-3 pt-5">
+                      <h3 className="text-[17px] font-semibold tracking-apple">
+                        Contas cadastradas
+                      </h3>
+                    </div>
+                    {accounts.map((acc) => (
+                      <div
+                        key={acc.id}
+                        className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="text-[15px] font-semibold">{acc.name}</p>
+                            <Badge tone={roleBadgeTone(acc.role)}>
+                              {roleLabel(acc.role)}
+                            </Badge>
+                            {!acc.active && <Badge tone="red">Inativa</Badge>}
+                          </div>
+                          <p className="text-[12.5px] text-label-2">
+                            {acc.email} • Senha: {acc.password}
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <select
+                            aria-label={`Perfil de ${acc.name}`}
+                            value={acc.role}
+                            onChange={(e) =>
+                              handleChangeAccountRole(acc.id, e.target.value as PlatformRole)
+                            }
+                            className="field field-sm w-auto"
+                          >
+                            <option value="system_admin">Admin do Sistema</option>
+                            <option value="admin">Professor</option>
+                            <option value="student">Aluno</option>
+                          </select>
+                          <Button
+                            size="sm"
+                            variant={acc.active ? "gray" : "success"}
+                            onClick={() => handleToggleAccountActive(acc.id)}
+                          >
+                            {acc.active ? "Desativar" : "Ativar"}
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </GroupedList>
+                </div>
+              )}
+
+              {sysAdminTab === "settings" && (
+                <GlassCard className="space-y-5">
+                  <SectionTitle hint="Ajustes globais aplicados às rotinas do sistema.">
+                    Parâmetros globais do sistema
+                  </SectionTitle>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <Field label="Dias de tolerância financeira">
+                      <input
+                        type="number"
+                        min={1}
+                        max={30}
+                        value={graceDays}
+                        onChange={(e) => setGraceDays(Number(e.target.value) || 7)}
+                        className="field"
+                      />
+                    </Field>
+                    <Field label="Mensalidade padrão para novos alunos (R$)">
+                      <input
+                        type="number"
+                        min={0}
+                        value={defaultTuition}
+                        onChange={(e) => setDefaultTuition(Number(e.target.value) || 0)}
+                        className="field"
+                      />
+                    </Field>
+                  </div>
+
+                  <Field label="Aviso global exibido no topo após login">
+                    <input
+                      type="text"
+                      value={systemNotice}
+                      onChange={(e) => setSystemNotice(e.target.value)}
+                      placeholder="Ex.: Manutenção programada no domingo às 02h."
+                      className="field"
+                    />
+                  </Field>
+
+                  <div className="flex items-center justify-between gap-4 rounded-[18px] bg-fill/10 px-4 py-3">
+                    <span className="text-[13.5px] font-medium">
+                      Exibir aviso global para usuários logados
+                    </span>
+                    <Switch
+                      checked={systemNoticeActive}
+                      onChange={setSystemNoticeActive}
+                      label="Exibir aviso global"
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-sep pt-4">
+                    <p className="text-[13px] text-label-2">
+                      Restaurar aulas, sessões e dados iniciais de demonstração.
+                    </p>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="gray"
+                      icon={RotateCcw}
+                      onClick={handleResetDemoData}
+                    >
+                      Restaurar dados iniciais
+                    </Button>
+                  </div>
+                </GlassCard>
+              )}
+            </div>
+          )}
+
           {role === "admin" && pendingReschedules.length > 0 && (
             <div className="glass animate-rise flex flex-wrap items-center gap-3.5 rounded-[24px] p-4 pr-4">
               <IconTile icon={TriangleAlert} tone="orange" size="md" />
@@ -1330,7 +1785,6 @@ export function BassPlatformApp() {
             </div>
           )}
 
-          {/* Sheet de reagendamento imediato ao desmarcar aula */}
           <Sheet
             open={!!rescheduleTargetSession}
             onClose={() => setRescheduleTargetSession(null)}
@@ -1381,7 +1835,6 @@ export function BassPlatformApp() {
             </form>
           </Sheet>
 
-          {/* ==================== VISÃO DO PROFESSOR ==================== */}
           {role === "admin" && (
             <div className="space-y-5">
               {adminTab === "dashboard" && (
@@ -1411,7 +1864,7 @@ export function BassPlatformApp() {
                     <StatCard
                       icon={Lock}
                       tone="red"
-                      label="Bloqueados (> 7d atraso)"
+                      label={`Bloqueados (> ${graceDays}d atraso)`}
                       value={blockedCount}
                       valueClassName="text-ink-red"
                     />
@@ -1868,7 +2321,6 @@ export function BassPlatformApp() {
             </div>
           )}
 
-          {/* ==================== PORTAL DO ALUNO ==================== */}
           {role === "student" && (
             <div className="space-y-5">
               {studentAccess.isBlocked ? (
@@ -1877,12 +2329,12 @@ export function BassPlatformApp() {
                     <IconTile icon={Lock} tone="red" size="lg" />
                     <div>
                       <h2 className="text-[19px] font-semibold tracking-apple text-ink-red">
-                        Acesso temporariamente bloqueado por atraso superior a 7 dias
+                        Acesso temporariamente bloqueado por atraso superior a {graceDays} dias
                       </h2>
                       <p className="mt-2 text-[14.5px] leading-relaxed text-label-2">
                         Vencimento em {formatDateBR(activeStudent.dueDate)} (
                         {studentAccess.daysOverdue} dias de atraso). O prazo de
-                        tolerância é de até 7 dias; após esse período, a liberação
+                        tolerância é de até {graceDays} dias; após esse período, a liberação
                         é feita manualmente pelo professor após confirmação do
                         pagamento.
                       </p>
@@ -1897,7 +2349,7 @@ export function BassPlatformApp() {
                       <p className="pt-0.5 text-[14px] leading-snug">
                         <strong className="font-semibold">{studentAccess.label}</strong>{" "}
                         — Vencimento em {formatDateBR(activeStudent.dueDate)}. Regularize
-                        até o 7º dia para evitar bloqueio automático.
+                        até o {graceDays}º dia para evitar bloqueio automático.
                       </p>
                     </div>
                   )}
@@ -2087,7 +2539,6 @@ export function BassPlatformApp() {
                           </Button>
                         </div>
 
-                        {/* Avaliação objetiva com nota automática e opção de refazer */}
                         <div className="space-y-4 border-t border-sep pt-5">
                           <h3 className="text-[18px] font-semibold tracking-apple">
                             Avaliação da aula
@@ -2277,7 +2728,6 @@ export function BassPlatformApp() {
         </main>
       </div>
 
-      {/* ============ Tab bar flutuante (mobile) ============ */}
       {sessionUser && navItems.length > 0 && (
         <nav
           aria-label="Navegação principal"
