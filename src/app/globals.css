@@ -1,0 +1,373 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* =========================================================
+   Design tokens — inspirados no iOS / macOS (Human Interface)
+   ========================================================= */
+:root {
+  color-scheme: light dark;
+
+  --bg: 242 242 247;
+  --label: 28 28 30;
+  --label-2: 99 99 102;
+  --label-3: 142 142 147;
+  --fill: 120 120 128;
+  --sep: rgba(60, 60, 67, 0.14);
+
+  --ios-blue: 0 122 255;
+  --ios-green: 52 199 89;
+  --ios-orange: 255 149 0;
+  --ios-red: 255 59 48;
+  --ios-indigo: 88 86 214;
+  --ios-purple: 175 82 222;
+  --ios-teal: 48 176 199;
+  --ios-pink: 255 45 85;
+  --ios-gray: 142 142 147;
+
+  --ink-blue: 0 98 204;
+  --ink-green: 22 120 52;
+  --ink-orange: 168 80 0;
+  --ink-red: 196 22 32;
+
+  --glass-bg: rgba(255, 255, 255, 0.62);
+  --glass-bg-strong: rgba(255, 255, 255, 0.8);
+  --glass-border: rgba(255, 255, 255, 0.7);
+  --glass-ring: rgba(0, 0, 0, 0.06);
+  --glass-highlight: rgba(255, 255, 255, 0.95);
+  --glass-shadow: 0 10px 40px rgba(40, 50, 120, 0.1), 0 1px 3px rgba(0, 0, 0, 0.05);
+
+  --orb-opacity: 0.5;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: 0 0 0;
+    --label: 245 245 247;
+    --label-2: 174 174 178;
+    --label-3: 142 142 147;
+    --fill: 120 120 128;
+    --sep: rgba(255, 255, 255, 0.14);
+
+    --ios-blue: 10 132 255;
+    --ios-green: 48 209 88;
+    --ios-orange: 255 159 10;
+    --ios-red: 255 69 58;
+    --ios-indigo: 94 92 230;
+    --ios-purple: 191 90 242;
+    --ios-teal: 64 200 224;
+    --ios-pink: 255 55 95;
+    --ios-gray: 152 152 157;
+
+    --ink-blue: 110 184 255;
+    --ink-green: 100 224 130;
+    --ink-orange: 255 184 70;
+    --ink-red: 255 130 120;
+
+    --glass-bg: rgba(44, 44, 46, 0.55);
+    --glass-bg-strong: rgba(36, 36, 38, 0.78);
+    --glass-border: rgba(255, 255, 255, 0.12);
+    --glass-ring: rgba(255, 255, 255, 0.05);
+    --glass-highlight: rgba(255, 255, 255, 0.14);
+    --glass-shadow: 0 12px 44px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.4);
+
+    --orb-opacity: 0.38;
+  }
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+  }
+  body {
+    background-color: rgb(var(--bg));
+    color: rgb(var(--label));
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text",
+      "Helvetica Neue", system-ui, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    letter-spacing: -0.011em;
+    -webkit-tap-highlight-color: transparent;
+  }
+  ::selection {
+    background: rgb(var(--ios-blue) / 0.28);
+  }
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgb(var(--fill) / 0.35);
+    border-radius: 9999px;
+    border: 3px solid transparent;
+    background-clip: content-box;
+  }
+}
+
+@layer components {
+  /* ---------- Fundo com "orbs" para o vidro ter o que desfocar ---------- */
+  .orb {
+    position: fixed;
+    z-index: 0;
+    border-radius: 9999px;
+    filter: blur(90px);
+    opacity: var(--orb-opacity);
+    pointer-events: none;
+  }
+  .orb-a {
+    top: -12%;
+    left: -8%;
+    width: 46vmax;
+    height: 46vmax;
+    background: radial-gradient(circle at 30% 30%, rgb(var(--ios-blue)), transparent 70%);
+  }
+  .orb-b {
+    top: 8%;
+    right: -14%;
+    width: 42vmax;
+    height: 42vmax;
+    background: radial-gradient(circle at 60% 40%, rgb(var(--ios-purple)), rgb(var(--ios-pink) / 0.6) 45%, transparent 72%);
+  }
+  .orb-c {
+    bottom: -18%;
+    left: 22%;
+    width: 44vmax;
+    height: 44vmax;
+    background: radial-gradient(circle at 50% 50%, rgb(var(--ios-teal)), rgb(var(--ios-orange) / 0.5) 50%, transparent 72%);
+  }
+
+  /* ---------- Liquid glass ---------- */
+  .glass {
+    background: var(--glass-bg);
+    -webkit-backdrop-filter: blur(28px) saturate(185%);
+    backdrop-filter: blur(28px) saturate(185%);
+    border: 0.5px solid var(--glass-border);
+    box-shadow:
+      var(--glass-shadow),
+      0 0 0 0.5px var(--glass-ring),
+      inset 0 1px 0 var(--glass-highlight);
+  }
+  .glass-strong {
+    background: var(--glass-bg-strong);
+    -webkit-backdrop-filter: blur(40px) saturate(200%);
+    backdrop-filter: blur(40px) saturate(200%);
+    border: 0.5px solid var(--glass-border);
+    box-shadow:
+      0 24px 80px rgba(0, 0, 0, 0.22),
+      0 0 0 0.5px var(--glass-ring),
+      inset 0 1px 0 var(--glass-highlight);
+  }
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .glass,
+    .glass-strong {
+      background: rgb(var(--bg));
+    }
+  }
+
+  /* ---------- Botões ---------- */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    height: 2.75rem;
+    padding: 0 1.2rem;
+    border-radius: 9999px;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    letter-spacing: -0.012em;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: transform 0.16s ease, background-color 0.2s ease, filter 0.2s ease, opacity 0.2s ease;
+  }
+  .btn:hover {
+    filter: brightness(1.04);
+  }
+  .btn:active {
+    transform: scale(0.97);
+  }
+  .btn:focus-visible {
+    outline: 3px solid rgb(var(--ios-blue) / 0.45);
+    outline-offset: 2px;
+  }
+  .btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .btn-sm {
+    height: 2.125rem;
+    padding: 0 0.95rem;
+    font-size: 0.8125rem;
+  }
+  .btn-block {
+    width: 100%;
+  }
+  .btn-primary {
+    background: rgb(var(--ios-blue));
+    color: #fff;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  }
+  .btn-success {
+    background: rgb(var(--ios-green));
+    color: #fff;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  }
+  .btn-dark {
+    background: rgb(var(--label));
+    color: rgb(var(--bg));
+  }
+  .btn-tinted {
+    background: rgb(var(--ios-blue) / 0.14);
+    color: rgb(var(--ink-blue));
+  }
+  .btn-gray {
+    background: rgb(var(--fill) / 0.16);
+    color: rgb(var(--label));
+  }
+  .btn-danger {
+    background: rgb(var(--ios-red) / 0.14);
+    color: rgb(var(--ink-red));
+  }
+
+  /* ---------- Campos ---------- */
+  .field {
+    width: 100%;
+    min-height: 2.75rem;
+    padding: 0.6rem 0.95rem;
+    border-radius: 14px;
+    border: 1px solid transparent;
+    background-color: rgb(var(--fill) / 0.12);
+    color: rgb(var(--label));
+    font-size: 0.9375rem;
+    transition: box-shadow 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
+  }
+  .field::placeholder {
+    color: rgb(var(--label-3));
+  }
+  .field:focus {
+    outline: none;
+    border-color: rgb(var(--ios-blue) / 0.65);
+    background-color: rgb(var(--fill) / 0.07);
+    box-shadow: 0 0 0 4px rgb(var(--ios-blue) / 0.22);
+  }
+  .field-sm {
+    min-height: 2.25rem;
+    padding: 0.4rem 0.75rem;
+    font-size: 0.8125rem;
+    border-radius: 12px;
+  }
+  select.field {
+    appearance: none;
+    -webkit-appearance: none;
+    padding-right: 2.4rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238E8E93' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.95rem center;
+  }
+  input[type="date"].field,
+  input[type="time"].field {
+    appearance: none;
+    -webkit-appearance: none;
+  }
+  textarea.field {
+    resize: vertical;
+    line-height: 1.45;
+  }
+
+  /* ---------- Switch estilo iOS ---------- */
+  .ios-switch {
+    position: relative;
+    display: inline-block;
+    flex-shrink: 0;
+    width: 51px;
+    height: 31px;
+  }
+  .ios-switch input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+    z-index: 2;
+  }
+  .ios-switch-track {
+    position: absolute;
+    inset: 0;
+    border-radius: 9999px;
+    background: rgb(var(--fill) / 0.32);
+    transition: background-color 0.25s ease;
+  }
+  .ios-switch-track::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 27px;
+    height: 27px;
+    border-radius: 9999px;
+    background: #fff;
+    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.15), 0 1px 1px rgba(0, 0, 0, 0.16);
+    transition: transform 0.28s cubic-bezier(0.3, 1.4, 0.5, 1);
+  }
+  .ios-switch input:checked + .ios-switch-track {
+    background: rgb(var(--ios-green));
+  }
+  .ios-switch input:checked + .ios-switch-track::after {
+    transform: translateX(20px);
+  }
+  .ios-switch input:focus-visible + .ios-switch-track {
+    outline: 3px solid rgb(var(--ios-blue) / 0.45);
+    outline-offset: 2px;
+  }
+
+  /* ---------- Animações ---------- */
+  @keyframes toast-in {
+    from { opacity: 0; transform: translate(-50%, -14px) scale(0.96); }
+    to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  }
+  @keyframes sheet-in {
+    from { opacity: 0; transform: translateY(40px) scale(0.98); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .animate-toast { animation: toast-in 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.1) both; }
+  .animate-sheet { animation: sheet-in 0.45s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+  .animate-fade { animation: fade-in 0.3s ease both; }
+  .animate-rise { animation: rise 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+
+  .title-large {
+    font-size: clamp(1.9rem, 4.2vw, 2.5rem);
+    line-height: 1.08;
+    font-weight: 700;
+    letter-spacing: -0.032em;
+  }
+  .eyebrow {
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: rgb(var(--label-3));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
