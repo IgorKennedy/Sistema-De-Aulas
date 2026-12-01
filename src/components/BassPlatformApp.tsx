@@ -10,15 +10,19 @@ import {
   Clock,
   FileText,
   GraduationCap,
+  HelpCircle,
   LayoutGrid,
   Lock,
+  LogOut,
   Music2,
   PlayCircle,
   Plus,
   RotateCcw,
   ShieldCheck,
+  Sparkles,
   TriangleAlert,
   Unlock,
+  UserPlus,
   UserRound,
   Users,
   Wallet,
@@ -62,6 +66,25 @@ import {
 
 type AdminTab = "dashboard" | "students" | "courses" | "schedule" | "finance";
 type StudentTab = "dashboard" | "courses" | "schedule" | "profile";
+type AuthMode = "login" | "register";
+
+interface SimulatedAccount {
+  email: string;
+  password: string;
+  role: UserRole;
+  studentId?: string;
+}
+
+interface TutorialStep {
+  id: string;
+  title: string;
+  moduleLabel: string;
+  description: string;
+  tip: string;
+  targetTab: StudentTab;
+  icon: LucideIcon;
+  tone: Tone;
+}
 
 interface NavItem<T extends string> {
   id: T;
@@ -70,6 +93,10 @@ interface NavItem<T extends string> {
   icon: LucideIcon;
   tone: Tone;
 }
+
+const ADMIN_EMAIL = "professor@contrabaixo.studio";
+const ADMIN_PASS = "admin123";
+const DEFAULT_STUDENT_PASS = "aluno123";
 
 const ADMIN_NAV: NavItem<AdminTab>[] = [
   { id: "dashboard", label: "Dashboard", short: "Início", icon: LayoutGrid, tone: "blue" },
@@ -84,6 +111,53 @@ const STUDENT_NAV: NavItem<StudentTab>[] = [
   { id: "courses", label: "Aulas & Avaliações", short: "Aulas", icon: PlayCircle, tone: "purple" },
   { id: "schedule", label: "Calendário", short: "Agenda", icon: CalendarDays, tone: "orange" },
   { id: "profile", label: "Perfil & LGPD", short: "Perfil", icon: UserRound, tone: "teal" },
+];
+
+const STUDENT_TUTORIAL_STEPS: TutorialStep[] = [
+  {
+    id: "step-dashboard",
+    moduleLabel: "Módulo 1 de 4 • Início",
+    title: "Acompanhe seu progresso e mensalidade",
+    description:
+      "Aqui você vê quantas aulas já concluiu, o status da sua mensalidade e as notas das avaliações feitas até agora.",
+    tip: "A tolerância de pagamento é de até 7 dias após o vencimento.",
+    targetTab: "dashboard",
+    icon: LayoutGrid,
+    tone: "blue",
+  },
+  {
+    id: "step-courses",
+    moduleLabel: "Módulo 2 de 4 • Aulas & Avaliações",
+    title: "Assista às aulas, baixe materiais e faça o quiz",
+    description:
+      "Navegue pelas aulas liberadas, confira o resumo e os exercícios práticos, envie a avaliação objetiva e conclua a aula para liberar a próxima.",
+    tip: "Você pode refazer o teste sempre que quiser para melhorar sua nota.",
+    targetTab: "courses",
+    icon: PlayCircle,
+    tone: "purple",
+  },
+  {
+    id: "step-schedule",
+    moduleLabel: "Módulo 3 de 4 • Calendário",
+    title: "Consulte suas aulas e reagendamentos",
+    description:
+      "Acompanhe datas, horários e status de cada encontro (concluída, reagendada ou aguardando reagendamento).",
+    tip: "Qualquer alteração feita pelo professor aparece refletida aqui.",
+    targetTab: "schedule",
+    icon: CalendarDays,
+    tone: "orange",
+  },
+  {
+    id: "step-profile",
+    moduleLabel: "Módulo 4 de 4 • Perfil & LGPD",
+    title: "Revise seus dados e consentimento LGPD",
+    description:
+      "Confira seu e-mail, telefone, registro de consentimento LGPD e, se aplicável, os dados do responsável legal.",
+    tip: "Precisar rever este tour? Clique no botão Tutorial no topo do portal.",
+    targetTab: "profile",
+    icon: ShieldCheck,
+    tone: "teal",
+  },
 ];
 
 const ADMIN_TITLES: Record<AdminTab, [string, string]> = {
@@ -111,13 +185,54 @@ function sessionBadge(status: ClassSession["status"]) {
 }
 
 export function BassPlatformApp() {
-  const [role, setRole] = useState<UserRole>("admin");
-  const [adminTab, setAdminTab] = useState<AdminTab>("dashboard");
-  const [studentTab, setStudentTab] = useState<StudentTab>("dashboard");
-
   const [students, setStudents] = useState<StudentProfile[]>(INITIAL_STUDENTS);
   const [lessons, setLessons] = useState<LessonItem[]>(INITIAL_LESSONS);
   const [sessions, setSessions] = useState<ClassSession[]>(INITIAL_SESSIONS);
+
+  // Contas simuladas (Admin + alunos iniciais)
+  const [accounts, setAccounts] = useState<SimulatedAccount[]>(() => [
+    { email: ADMIN_EMAIL, password: ADMIN_PASS, role: "admin" },
+    ...INITIAL_STUDENTS.map((s, index) => ({
+      email: s.email.toLowerCase(),
+      password: index === 0 ? DEFAULT_STUDENT_PASS : DEFAULT_STUDENT_PASS,
+      role: "student" as UserRole,
+      studentId: s.id,
+    })),
+  ]);
+
+  // Sessão ativa simulada (null = tela de login/cadastro)
+  const [sessionUser, setSessionUser] = useState<{
+    email: string;
+    role: UserRole;
+    studentId?: string;
+  } | null>(null);
+
+  // Estado da tela de login / cadastro
+  const [authMode, setAuthMode] = useState<AuthMode>("login");
+  const [loginEmail, setLoginEmail] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  // Cadastro público de aluno na tela inicial
+  const [regName, setRegName] = useState("");
+  const [regEmail, setRegEmail] = useState("");
+  const [regPassword, setRegPassword] = useState("");
+  const [regPhone, setRegPhone] = useState("");
+  const [regBirthDate, setRegBirthDate] = useState("2001-05-10");
+  const [regGuardianName, setRegGuardianName] = useState("");
+  const [regGuardianRel, setRegGuardianRel] = useState("Mãe");
+  const [regGuardianCpf, setRegGuardianCpf] = useState("");
+  const [regGuardianPhone, setRegGuardianPhone] = useState("");
+  const [regGuardianEmail, setRegGuardianEmail] = useState("");
+  const [regGuardianConsent, setRegGuardianConsent] = useState(false);
+
+  // Tutorial guiado no primeiro acesso do aluno
+  const [completedTutorialIds, setCompletedTutorialIds] = useState<string[]>([]);
+  const [tutorialOpen, setTutorialOpen] = useState(false);
+  const [tutorialStepIndex, setTutorialStepIndex] = useState(0);
+
+  const [adminTab, setAdminTab] = useState<AdminTab>("dashboard");
+  const [studentTab, setStudentTab] = useState<StudentTab>("dashboard");
 
   const [selectedStudentId, setSelectedStudentId] = useState<string>(
     INITIAL_STUDENTS[0].id
@@ -133,7 +248,7 @@ export function BassPlatformApp() {
   const [rescheduleTime, setRescheduleTime] = useState("19:00");
   const [rescheduleNote, setRescheduleNote] = useState("");
 
-  // Estado de cadastro de aluno + responsável LGPD
+  // Estado de cadastro de aluno pelo admin + responsável LGPD
   const [newName, setNewName] = useState("");
   const [newEmail, setNewEmail] = useState("");
   const [newPhone, setNewPhone] = useState("");
@@ -180,10 +295,16 @@ export function BassPlatformApp() {
 
   const [feedbackBanner, setFeedbackBanner] = useState<string | null>(null);
 
-  const activeStudent = useMemo(
-    () => students.find((s) => s.id === selectedStudentId) ?? students[0],
-    [students, selectedStudentId]
-  );
+  const role: UserRole | null = sessionUser?.role ?? null;
+
+  const activeStudent = useMemo(() => {
+    if (role === "student" && sessionUser?.studentId) {
+      return (
+        students.find((s) => s.id === sessionUser.studentId) ?? students[0]
+      );
+    }
+    return students.find((s) => s.id === selectedStudentId) ?? students[0];
+  }, [role, sessionUser, students, selectedStudentId]);
 
   const activeLesson = useMemo(
     () => lessons.find((l) => l.id === activeLessonId) ?? lessons[0],
@@ -206,9 +327,173 @@ export function BassPlatformApp() {
   );
 
   const isNewStudentMinor = isMinorAge(newBirthDate);
+  const isRegStudentMinor = isMinorAge(regBirthDate);
 
   function notify(msg: string) {
     setFeedbackBanner(msg);
+  }
+
+  function openStudentTutorial(studentId: string) {
+    setStudentTab("dashboard");
+    setTutorialStepIndex(0);
+    setTutorialOpen(true);
+    void studentId;
+  }
+
+  function handleFinishTutorial() {
+    if (activeStudent) {
+      setCompletedTutorialIds((prev) =>
+        prev.includes(activeStudent.id) ? prev : [...prev, activeStudent.id]
+      );
+    }
+    setTutorialOpen(false);
+    notify("Tutorial concluído! Explore os módulos do portal à vontade.");
+  }
+
+  function handleLoginSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setAuthError(null);
+
+    const normalizedEmail = loginEmail.trim().toLowerCase();
+    const found = accounts.find(
+      (acc) =>
+        acc.email.toLowerCase() === normalizedEmail &&
+        acc.password === loginPassword
+    );
+
+    if (!found) {
+      setAuthError("E-mail ou senha inválidos. Confira os dados ou cadastre-se.");
+      return;
+    }
+
+    setSessionUser({
+      email: found.email,
+      role: found.role,
+      studentId: found.studentId,
+    });
+
+    if (found.role === "admin") {
+      setAdminTab("dashboard");
+      notify("Bem-vindo, Professor! Painel administrativo carregado.");
+    } else if (found.studentId) {
+      setSelectedStudentId(found.studentId);
+      setStudentTab("dashboard");
+      setSelectedAnswers({});
+      setQuizResult(null);
+
+      const hasSeen = completedTutorialIds.includes(found.studentId);
+      if (!hasSeen) {
+        openStudentTutorial(found.studentId);
+      } else {
+        notify("Login realizado com sucesso no Portal do Aluno.");
+      }
+    }
+  }
+
+  function handleStudentRegisterSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setAuthError(null);
+
+    if (!regName.trim() || !regEmail.trim() || regPassword.length < 4) {
+      setAuthError(
+        "Preencha nome completo, e-mail e uma senha com pelo menos 4 caracteres."
+      );
+      return;
+    }
+
+    const normalizedEmail = regEmail.trim().toLowerCase();
+    if (accounts.some((acc) => acc.email.toLowerCase() === normalizedEmail)) {
+      setAuthError("Este e-mail já possui conta cadastrada. Faça login.");
+      return;
+    }
+
+    if (isRegStudentMinor) {
+      if (
+        !regGuardianName.trim() ||
+        !regGuardianCpf.trim() ||
+        !regGuardianPhone.trim() ||
+        !regGuardianConsent
+      ) {
+        setAuthError(
+          "Para menores de 18 anos, informe os dados do responsável legal e aceite a LGPD."
+        );
+        return;
+      }
+    }
+
+    const createdStudentId = `stu-${Date.now()}`;
+    const nowIso = new Date().toISOString();
+    const futureDueDate = "2026-12-20";
+
+    const createdStudent: StudentProfile = {
+      id: createdStudentId,
+      fullName: regName.trim(),
+      email: regEmail.trim(),
+      phone: regPhone.trim() || "(11) 99999-0000",
+      birthDate: regBirthDate,
+      active: true,
+      manualUnlock: false,
+      lgpdConsentAt: nowIso,
+      guardian: isRegStudentMinor
+        ? {
+            fullName: regGuardianName.trim(),
+            relationship: regGuardianRel,
+            cpf: regGuardianCpf.trim(),
+            phone: regGuardianPhone.trim(),
+            email: regGuardianEmail.trim() || regEmail.trim(),
+            consentAccepted: true,
+            consentAt: nowIso,
+          }
+        : undefined,
+      tuitionAmount: 420,
+      dueDate: futureDueDate,
+      paid: false,
+      unlockedLessonIds: [lessons[0]?.id ?? "lesson-1"],
+      completedLessonIds: [],
+      lastQuizScores: {},
+    };
+
+    setStudents((prev) => [...prev, createdStudent]);
+    setAccounts((prev) => [
+      ...prev,
+      {
+        email: normalizedEmail,
+        password: regPassword,
+        role: "student",
+        studentId: createdStudentId,
+      },
+    ]);
+
+    setSelectedStudentId(createdStudentId);
+    setSessionUser({
+      email: normalizedEmail,
+      role: "student",
+      studentId: createdStudentId,
+    });
+    setStudentTab("dashboard");
+    setSelectedAnswers({});
+    setQuizResult(null);
+
+    setRegName("");
+    setRegEmail("");
+    setRegPassword("");
+    setRegPhone("");
+    setRegGuardianName("");
+    setRegGuardianCpf("");
+    setRegGuardianPhone("");
+    setRegGuardianEmail("");
+    setRegGuardianConsent(false);
+
+    openStudentTutorial(createdStudentId);
+  }
+
+  function handleLogout() {
+    setSessionUser(null);
+    setTutorialOpen(false);
+    setRescheduleTargetSession(null);
+    setLoginPassword("");
+    setAuthError(null);
+    notify("Você saiu da sessão.");
   }
 
   // 1) Aulas concluídas por padrão -> ao desmarcar, exige reagendamento
@@ -255,7 +540,7 @@ export function BassPlatformApp() {
     );
   }
 
-  // 2) Cadastro de aluno com validação LGPD para menores de 18 anos
+  // 2) Cadastro de aluno pelo professor com validação LGPD para menores de 18 anos
   function handleCreateStudent(e: React.FormEvent) {
     e.preventDefault();
     if (!newName.trim() || !newEmail.trim()) {
@@ -309,6 +594,15 @@ export function BassPlatformApp() {
     };
 
     setStudents((prev) => [...prev, newStudent]);
+    setAccounts((prev) => [
+      ...prev,
+      {
+        email: newEmail.trim().toLowerCase(),
+        password: DEFAULT_STUDENT_PASS,
+        role: "student",
+        studentId: createdId,
+      },
+    ]);
     setSelectedStudentId(createdId);
 
     setNewName("");
@@ -321,7 +615,7 @@ export function BassPlatformApp() {
     setGuardianConsent(false);
 
     notify(
-      `Aluno ${newStudent.fullName} cadastrado${isNewStudentMinor ? " com responsável legal e consentimento LGPD" : ""}.`
+      `Aluno ${newStudent.fullName} cadastrado (senha padrão: ${DEFAULT_STUDENT_PASS})${isNewStudentMinor ? " com responsável legal e consentimento LGPD" : ""}.`
     );
   }
 
@@ -530,21 +824,23 @@ export function BassPlatformApp() {
   const navItems: NavItem<string>[] =
     role === "admin"
       ? ADMIN_NAV
-      : isBlockedStudentView
-        ? []
-        : STUDENT_NAV;
+      : role === "student" && !isBlockedStudentView
+        ? STUDENT_NAV
+        : [];
   const activeNavId = role === "admin" ? adminTab : studentTab;
   const [pageTitle, pageSubtitle] =
     role === "admin"
       ? ADMIN_TITLES[adminTab]
-      : isBlockedStudentView
-        ? ["Acesso bloqueado", "Regularize a mensalidade para voltar às aulas."]
-        : studentTab === "dashboard"
-          ? [
-              `Olá, ${activeStudent.fullName.split(" ")[0]}`,
-              STUDENT_TITLES.dashboard[1],
-            ]
-          : STUDENT_TITLES[studentTab];
+      : role === "student"
+        ? isBlockedStudentView
+          ? ["Acesso bloqueado", "Regularize a mensalidade para voltar às aulas."]
+          : studentTab === "dashboard"
+            ? [
+                `Olá, ${activeStudent.fullName.split(" ")[0]}`,
+                STUDENT_TITLES.dashboard[1],
+              ]
+            : STUDENT_TITLES[studentTab]
+        : ["Entrar ou criar conta", "Acesse como Professor ou crie sua conta de Aluno."];
 
   function selectNav(id: string) {
     if (role === "admin") setAdminTab(id as AdminTab);
@@ -554,6 +850,9 @@ export function BassPlatformApp() {
   const receivedRatio = totalReceivable > 0 ? totalReceived / totalReceivable : 0;
   const lessonRatio =
     lessons.length > 0 ? activeStudent.completedLessonIds.length / lessons.length : 0;
+
+  const currentTutorialStep =
+    STUDENT_TUTORIAL_STEPS[tutorialStepIndex] ?? STUDENT_TUTORIAL_STEPS[0];
 
   return (
     <div className="relative min-h-screen overflow-x-clip">
@@ -584,29 +883,45 @@ export function BassPlatformApp() {
                 Contrabaixo Studio
               </h1>
               <p className="hidden truncate text-[12px] text-label-2 sm:block">
-                {role === "admin"
-                  ? "Painel do Professor (Admin)"
-                  : `Portal do Aluno • ${activeStudent.fullName}`}
+                {!sessionUser
+                  ? "Autenticação simulada • Admin e Aluno"
+                  : role === "admin"
+                    ? `Painel do Professor (Admin) • ${sessionUser.email}`
+                    : `Portal do Aluno • ${activeStudent.fullName}`}
               </p>
             </div>
           </div>
 
-          <Segmented<UserRole>
-            ariaLabel="Alternar perfil"
-            value={role}
-            onChange={setRole}
-            options={[
-              { value: "admin", label: "Professor" },
-              { value: "student", label: "Aluno" },
-            ]}
-            className="w-[156px] shrink-0 sm:w-[168px]"
-          />
+          {sessionUser ? (
+            <div className="flex items-center gap-2">
+              {role === "student" && !isBlockedStudentView && (
+                <Button
+                  size="sm"
+                  variant="gray"
+                  icon={HelpCircle}
+                  onClick={() => openStudentTutorial(activeStudent.id)}
+                >
+                  Tutorial
+                </Button>
+              )}
+              <Button
+                size="sm"
+                variant="gray"
+                icon={LogOut}
+                onClick={handleLogout}
+              >
+                Sair
+              </Button>
+            </div>
+          ) : (
+            <Badge tone="blue">Modo Simulado</Badge>
+          )}
         </div>
       </header>
 
       <div className="relative z-10 mx-auto flex max-w-[1280px] gap-6 px-3 pb-32 pt-5 sm:px-6 lg:pb-12">
         {/* ============ Sidebar (desktop) ============ */}
-        {navItems.length > 0 && (
+        {sessionUser && navItems.length > 0 && (
           <aside className="hidden w-[284px] shrink-0 lg:block">
             <nav
               aria-label="Navegação principal"
@@ -647,36 +962,352 @@ export function BassPlatformApp() {
 
         {/* ============ Conteúdo ============ */}
         <main className="min-w-0 flex-1 space-y-5">
-          <div className="flex flex-wrap items-end justify-between gap-3 px-1">
-            <div>
-              <h2 className="title-large">{pageTitle}</h2>
-              <p className="mt-1.5 text-[15px] text-label-2">{pageSubtitle}</p>
-            </div>
-
-            {role === "student" && (
-              <div className="w-full sm:w-64">
-                <select
-                  aria-label="Selecionar aluno"
-                  value={selectedStudentId}
-                  onChange={(e) => {
-                    setSelectedStudentId(e.target.value);
-                    setSelectedAnswers({});
-                    setQuizResult(null);
-                  }}
-                  className="field glass !border-0 font-medium"
-                >
-                  {students.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      Aluno: {s.fullName}
-                    </option>
-                  ))}
-                </select>
+          {sessionUser && (
+            <div className="flex flex-wrap items-end justify-between gap-3 px-1">
+              <div>
+                <h2 className="title-large">{pageTitle}</h2>
+                <p className="mt-1.5 text-[15px] text-label-2">{pageSubtitle}</p>
               </div>
-            )}
-          </div>
+            </div>
+          )}
 
-          {/* Aviso persistente de reagendamento pendente */}
-          {pendingReschedules.length > 0 && (
+          {/* ==================== TELA DE LOGIN & CADASTRO ==================== */}
+          {!sessionUser && (
+            <div className="mx-auto max-w-xl space-y-5 pt-2">
+              <div className="px-1 text-center sm:text-left">
+                <h2 className="title-large">{pageTitle}</h2>
+                <p className="mt-1.5 text-[15px] text-label-2">{pageSubtitle}</p>
+              </div>
+
+              <GlassCard className="space-y-5">
+                <Segmented<AuthMode>
+                  ariaLabel="Modo de autenticação"
+                  value={authMode}
+                  onChange={(mode) => {
+                    setAuthMode(mode);
+                    setAuthError(null);
+                  }}
+                  options={[
+                    { value: "login", label: "Entrar" },
+                    { value: "register", label: "Cadastrar aluno" },
+                  ]}
+                />
+
+                {authError && (
+                  <div className="animate-rise flex items-start gap-3 rounded-[20px] bg-ios-red/12 p-3.5 text-[13.5px] text-ink-red ring-1 ring-ios-red/25">
+                    <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
+                    <p>{authError}</p>
+                  </div>
+                )}
+
+                {authMode === "login" ? (
+                  <form onSubmit={handleLoginSubmit} className="space-y-4">
+                    <Field label="E-mail">
+                      <input
+                        type="email"
+                        value={loginEmail}
+                        onChange={(e) => setLoginEmail(e.target.value)}
+                        placeholder="seu@email.com"
+                        className="field"
+                        required
+                      />
+                    </Field>
+                    <Field label="Senha">
+                      <input
+                        type="password"
+                        value={loginPassword}
+                        onChange={(e) => setLoginPassword(e.target.value)}
+                        placeholder="••••••••"
+                        className="field"
+                        required
+                      />
+                    </Field>
+
+                    <Button type="submit" block>
+                      Acessar plataforma
+                    </Button>
+
+                    <div className="space-y-2.5 border-t border-sep pt-4">
+                      <p className="text-[12px] font-medium text-label-2">
+                        Atalhos de teste (autenticação simulada):
+                      </p>
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="gray"
+                          onClick={() => {
+                            setLoginEmail(ADMIN_EMAIL);
+                            setLoginPassword(ADMIN_PASS);
+                            setAuthError(null);
+                          }}
+                        >
+                          Preencher Admin ({ADMIN_PASS})
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="gray"
+                          onClick={() => {
+                            setLoginEmail(students[0].email);
+                            setLoginPassword(DEFAULT_STUDENT_PASS);
+                            setAuthError(null);
+                          }}
+                        >
+                          Preencher Aluno ({DEFAULT_STUDENT_PASS})
+                        </Button>
+                      </div>
+                    </div>
+                  </form>
+                ) : (
+                  <form onSubmit={handleStudentRegisterSubmit} className="space-y-4">
+                    <SectionTitle hint="Novos cadastros entram como Aluno e abrem o tutorial no 1º acesso.">
+                      Criar conta de aluno
+                    </SectionTitle>
+
+                    <Field label="Nome completo">
+                      <input
+                        type="text"
+                        value={regName}
+                        onChange={(e) => setRegName(e.target.value)}
+                        placeholder="Ex.: Lucas Ferreira"
+                        className="field"
+                        required
+                      />
+                    </Field>
+
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <Field label="E-mail">
+                        <input
+                          type="email"
+                          value={regEmail}
+                          onChange={(e) => setRegEmail(e.target.value)}
+                          placeholder="lucas@email.com"
+                          className="field"
+                          required
+                        />
+                      </Field>
+                      <Field label="Senha">
+                        <input
+                          type="password"
+                          value={regPassword}
+                          onChange={(e) => setRegPassword(e.target.value)}
+                          placeholder="Mínimo 4 caracteres"
+                          className="field"
+                          required
+                        />
+                      </Field>
+                    </div>
+
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <Field label="Data de nascimento">
+                        <input
+                          type="date"
+                          value={regBirthDate}
+                          onChange={(e) => setRegBirthDate(e.target.value)}
+                          className="field"
+                          required
+                        />
+                      </Field>
+                      <Field label="Telefone">
+                        <input
+                          type="text"
+                          value={regPhone}
+                          onChange={(e) => setRegPhone(e.target.value)}
+                          placeholder="(11) 99999-0000"
+                          className="field"
+                        />
+                      </Field>
+                    </div>
+
+                    {isRegStudentMinor && (
+                      <div className="animate-rise space-y-3 rounded-[22px] bg-ios-orange/10 p-4 ring-1 ring-ios-orange/25">
+                        <div className="flex items-center gap-2.5">
+                          <IconTile icon={ShieldCheck} tone="orange" size="sm" />
+                          <p className="text-[13px] font-semibold text-ink-orange">
+                            Menor de 18 anos — Responsável Legal (LGPD)
+                          </p>
+                        </div>
+                        <input
+                          type="text"
+                          placeholder="Nome do responsável legal"
+                          aria-label="Nome do responsável legal"
+                          value={regGuardianName}
+                          onChange={(e) => setRegGuardianName(e.target.value)}
+                          className="field"
+                        />
+                        <div className="grid gap-2.5 sm:grid-cols-2">
+                          <input
+                            type="text"
+                            placeholder="Parentesco (Ex.: Mãe, Pai)"
+                            aria-label="Parentesco"
+                            value={regGuardianRel}
+                            onChange={(e) => setRegGuardianRel(e.target.value)}
+                            className="field"
+                          />
+                          <input
+                            type="text"
+                            placeholder="CPF do responsável"
+                            aria-label="CPF do responsável"
+                            value={regGuardianCpf}
+                            onChange={(e) => setRegGuardianCpf(e.target.value)}
+                            className="field"
+                          />
+                        </div>
+                        <div className="grid gap-2.5 sm:grid-cols-2">
+                          <input
+                            type="text"
+                            placeholder="Telefone do responsável"
+                            aria-label="Telefone do responsável"
+                            value={regGuardianPhone}
+                            onChange={(e) => setRegGuardianPhone(e.target.value)}
+                            className="field"
+                          />
+                          <input
+                            type="email"
+                            placeholder="E-mail do responsável"
+                            aria-label="E-mail do responsável"
+                            value={regGuardianEmail}
+                            onChange={(e) => setRegGuardianEmail(e.target.value)}
+                            className="field"
+                          />
+                        </div>
+                        <div className="flex items-center justify-between gap-4 rounded-[16px] bg-fill/10 px-3.5 py-3">
+                          <span className="text-[13px] leading-snug">
+                            Confirmo o consentimento do responsável legal para
+                            tratamento de dados do menor nos termos da LGPD.
+                          </span>
+                          <Switch
+                            checked={regGuardianConsent}
+                            onChange={setRegGuardianConsent}
+                            label="Consentimento LGPD do responsável"
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    <Button type="submit" variant="success" block icon={UserPlus}>
+                      Cadastrar e iniciar tutorial
+                    </Button>
+                  </form>
+                )}
+              </GlassCard>
+            </div>
+          )}
+
+          {/* ==================== TUTORIAL RÁPIDO DO ALUNO (1º ACESSO) ==================== */}
+          <Sheet
+            open={role === "student" && tutorialOpen}
+            onClose={handleFinishTutorial}
+            title={currentTutorialStep.title}
+            subtitle={currentTutorialStep.moduleLabel}
+          >
+            <div className="space-y-5">
+              <div className="flex items-start gap-3.5 rounded-[22px] bg-fill/10 p-4">
+                <IconTile
+                  icon={currentTutorialStep.icon}
+                  tone={currentTutorialStep.tone}
+                  size="lg"
+                />
+                <div className="min-w-0 flex-1 space-y-2">
+                  <p className="text-[14.5px] leading-relaxed">
+                    {currentTutorialStep.description}
+                  </p>
+                  <p className="text-[12.5px] font-medium text-label-2">
+                    Dica: {currentTutorialStep.tip}
+                  </p>
+                </div>
+              </div>
+
+              {/* Indicador de etapas */}
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  {STUDENT_TUTORIAL_STEPS.map((st, idx) => (
+                    <button
+                      key={st.id}
+                      type="button"
+                      aria-label={`Ir para passo ${idx + 1}: ${st.title}`}
+                      onClick={() => {
+                        setTutorialStepIndex(idx);
+                        if (!isBlockedStudentView) {
+                          setStudentTab(st.targetTab);
+                        }
+                      }}
+                      className={clsx(
+                        "h-2 rounded-full transition-all",
+                        idx === tutorialStepIndex
+                          ? "w-6 bg-ios-blue"
+                          : "w-2 bg-fill/25 hover:bg-fill/40"
+                      )}
+                    />
+                  ))}
+                </div>
+                <span className="text-[12px] font-medium text-label-2 tabular-nums">
+                  {tutorialStepIndex + 1} / {STUDENT_TUTORIAL_STEPS.length}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="gray"
+                  onClick={handleFinishTutorial}
+                >
+                  Pular tutorial
+                </Button>
+
+                <div className="flex items-center gap-2">
+                  {tutorialStepIndex > 0 && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="gray"
+                      onClick={() => {
+                        const prevIdx = tutorialStepIndex - 1;
+                        setTutorialStepIndex(prevIdx);
+                        if (!isBlockedStudentView) {
+                          setStudentTab(STUDENT_TUTORIAL_STEPS[prevIdx].targetTab);
+                        }
+                      }}
+                    >
+                      Anterior
+                    </Button>
+                  )}
+
+                  {tutorialStepIndex < STUDENT_TUTORIAL_STEPS.length - 1 ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      icon={Sparkles}
+                      onClick={() => {
+                        const nextIdx = tutorialStepIndex + 1;
+                        setTutorialStepIndex(nextIdx);
+                        if (!isBlockedStudentView) {
+                          setStudentTab(STUDENT_TUTORIAL_STEPS[nextIdx].targetTab);
+                        }
+                      }}
+                    >
+                      Próximo módulo
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="success"
+                      icon={Check}
+                      onClick={handleFinishTutorial}
+                    >
+                      Concluir tutorial
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </Sheet>
+
+          {/* Aviso persistente de reagendamento pendente (apenas para Admin) */}
+          {role === "admin" && pendingReschedules.length > 0 && (
             <div className="glass animate-rise flex flex-wrap items-center gap-3.5 rounded-[24px] p-4 pr-4">
               <IconTile icon={TriangleAlert} tone="orange" size="md" />
               <p className="min-w-0 flex-1 basis-56 text-[14px] leading-snug">
@@ -690,7 +1321,6 @@ export function BassPlatformApp() {
               <Button
                 size="sm"
                 onClick={() => {
-                  setRole("admin");
                   setAdminTab("schedule");
                   setRescheduleTargetSession(pendingReschedules[0]);
                 }}
@@ -903,7 +1533,8 @@ export function BassPlatformApp() {
                           </div>
                           <input
                             type="text"
-                            placeholder="Nome do responsável legal" aria-label="Nome do responsável legal"
+                            placeholder="Nome do responsável legal"
+                            aria-label="Nome do responsável legal"
                             value={guardianName}
                             onChange={(e) => setGuardianName(e.target.value)}
                             className="field"
@@ -911,14 +1542,16 @@ export function BassPlatformApp() {
                           <div className="grid gap-2.5 sm:grid-cols-2">
                             <input
                               type="text"
-                              placeholder="Parentesco" aria-label="Parentesco (Ex.: Mãe, Pai)"
+                              placeholder="Parentesco"
+                              aria-label="Parentesco (Ex.: Mãe, Pai)"
                               value={guardianRelationship}
                               onChange={(e) => setGuardianRelationship(e.target.value)}
                               className="field"
                             />
                             <input
                               type="text"
-                              placeholder="CPF" aria-label="CPF do responsável"
+                              placeholder="CPF"
+                              aria-label="CPF do responsável"
                               value={guardianCpf}
                               onChange={(e) => setGuardianCpf(e.target.value)}
                               className="field"
@@ -927,14 +1560,16 @@ export function BassPlatformApp() {
                           <div className="grid gap-2.5 sm:grid-cols-2">
                             <input
                               type="text"
-                              placeholder="Telefone" aria-label="Telefone do responsável"
+                              placeholder="Telefone"
+                              aria-label="Telefone do responsável"
                               value={guardianPhone}
                               onChange={(e) => setGuardianPhone(e.target.value)}
                               className="field"
                             />
                             <input
                               type="email"
-                              placeholder="E-mail" aria-label="E-mail do responsável"
+                              placeholder="E-mail"
+                              aria-label="E-mail do responsável"
                               value={guardianEmail}
                               onChange={(e) => setGuardianEmail(e.target.value)}
                               className="field"
@@ -1643,7 +2278,7 @@ export function BassPlatformApp() {
       </div>
 
       {/* ============ Tab bar flutuante (mobile) ============ */}
-      {navItems.length > 0 && (
+      {sessionUser && navItems.length > 0 && (
         <nav
           aria-label="Navegação principal"
           className="fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden"
